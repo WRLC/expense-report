@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import App from './App';
+import { notifyAppUpdateAvailable, setApplyAppUpdate } from './lib/pwaUpdate';
 
 beforeEach(() => { localStorage.clear(); window.history.replaceState({}, '', window.location.pathname); });
 afterEach(() => { cleanup(); window.history.replaceState({}, '', window.location.pathname); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -160,15 +161,16 @@ describe('expense report form', () => {
     fireEvent.change(row.querySelector('select')!, { target: { value: 'Travel' } });
     fireEvent.change(row.querySelector('input[inputmode="decimal"]')!, { target: { value: '19.50' } });
     fireEvent.click(screen.getByLabelText('I certify that the information entered in this expense report is complete and accurate.'));
-    fireEvent.click(screen.getByRole('button', { name: 'Prepare Gmail draft' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit report' }));
     await waitFor(() => expect(gmailTab.location.href).toContain('https://mail.google.com/mail/'));
     const gmailUrl = new URL(gmailTab.location.href);
-    expect(gmailUrl.searchParams.get('to')).toBeNull();
+    expect(gmailUrl.searchParams.get('to')).toBe('shields@wrlc.org');
+    expect(gmailUrl.searchParams.get('cc')).toBe('taylor@example.org');
     expect(gmailUrl.searchParams.get('su')).toContain('WRLC Expense Report');
     expect(gmailUrl.searchParams.get('body')).toContain('taylor@example.org');
     expect(open).toHaveBeenCalledOnce();
     expect(create).toHaveBeenCalledOnce();
-    expect(screen.getByRole('status')).toHaveTextContent(/Gmail draft prepared.*Add the recipient/i);
+    expect(screen.getByRole('status')).toHaveTextContent(/Submission email prepared.*Attach the downloaded PDF/i);
     expect(screen.getByRole('link', { name: 'Download PDF now' })).toBeInTheDocument();
   });
 
@@ -185,7 +187,8 @@ describe('expense report form', () => {
     fireEvent.change(row.querySelector('select')!, { target: { value: 'Travel' } });
     fireEvent.change(row.querySelector('input[inputmode="decimal"]')!, { target: { value: '19.50' } });
     fireEvent.click(screen.getByLabelText('I certify that the information entered in this expense report is complete and accurate.'));
-    fireEvent.click(screen.getByRole('button', { name: 'Share PDF' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Other Options' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Other Options' })).getByRole('button', { name: 'Share PDF' }));
     await waitFor(() => expect(share).toHaveBeenCalledOnce());
     const shareData = share.mock.calls[0][0];
     expect(canShare).toHaveBeenCalledOnce();
@@ -207,7 +210,8 @@ describe('expense report form', () => {
     fireEvent.change(row.querySelector('select')!, { target: { value: 'Travel' } });
     fireEvent.change(row.querySelector('input[inputmode="decimal"]')!, { target: { value: '19.50' } });
     fireEvent.click(screen.getByLabelText('I certify that the information entered in this expense report is complete and accurate.'));
-    fireEvent.click(screen.getByRole('button', { name: 'Download Expense Report PDF' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Other Options' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Other Options' })).getByRole('button', { name: 'Download PDF' }));
     await waitFor(() => expect(screen.getByText(/receipt files included in the PDF/)).toBeInTheDocument());
     expect(create).toHaveBeenCalledOnce();
     expect(click).toHaveBeenCalledOnce();
@@ -298,4 +302,20 @@ describe('ACH authorization privacy', () => {
     expect(printable).toHaveTextContent('Draft: incomplete or unconfirmed');
     expect(printable).toHaveTextContent('Authorization not confirmed.');
   });
+});
+
+it('shows pending app updates both during a session and on mount, and applies one on request', async () => {
+  const applyUpdate = vi.fn().mockResolvedValue(undefined);
+  setApplyAppUpdate(applyUpdate);
+  const first = render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  expect(screen.getByText('You are using the latest version.')).toBeInTheDocument();
+  act(() => notifyAppUpdateAvailable());
+  expect(screen.getByText('A new version is ready.')).toBeInTheDocument();
+  first.unmount();
+
+  render(<App />);
+  expect(screen.getByText('A new version is ready.')).toBeInTheDocument();
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Update' })));
+  expect(applyUpdate).toHaveBeenCalledExactlyOnceWith(true);
 });
