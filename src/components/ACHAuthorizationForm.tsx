@@ -1,8 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Printer, Trash2 } from 'lucide-react';
 import type { EmployeeProfile } from '../lib/profile';
 
-const STORAGE_KEY = 'wrlc-expense-report:ach-authorization:v1';
 type Action = 'Add' | 'Delete' | 'Change';
 type Field = 'name' | 'address' | 'city' | 'state' | 'zip' | 'phone' | 'email' | 'bankName' | 'accountType' | 'bankAddress' | 'bankCity' | 'bankState' | 'bankZip' | 'routingNumber' | 'accountNumber' | 'signerName' | 'signatureDate';
 type Draft = Record<Field, string> & { action: Action; authorized: boolean };
@@ -20,23 +19,6 @@ function createDraft(profile: EmployeeProfile): Draft {
   };
 }
 
-function loadDraft(profile: EmployeeProfile): Draft {
-  const defaults = createDraft(profile);
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Partial<Draft> | null;
-    if (!saved) return defaults;
-    const fields: Field[] = ['name', 'address', 'city', 'state', 'zip', 'phone', 'email', 'bankName', 'accountType', 'bankAddress', 'bankCity', 'bankState', 'bankZip', 'routingNumber', 'accountNumber', 'signerName', 'signatureDate'];
-    const draft = { ...defaults };
-    for (const key of fields) if (typeof saved[key] === 'string') draft[key] = saved[key] as string;
-    if (!draft.name.trim()) draft.name = profile.name;
-    if (!draft.email.trim()) draft.email = profile.email;
-    if (!draft.signerName.trim()) draft.signerName = profile.name;
-    if (saved.action === 'Add' || saved.action === 'Delete' || saved.action === 'Change') draft.action = saved.action;
-    draft.authorized = saved.authorized === true;
-    return draft;
-  } catch { return defaults; }
-}
-
 const CONTACT_FIELDS: Array<[Field, string, string?]> = [
   ['name', 'Name'], ['address', 'Address'], ['city', 'City'], ['state', 'State'], ['zip', 'ZIP'], ['phone', 'Phone', 'tel'], ['email', 'Email', 'email'],
 ];
@@ -44,32 +26,48 @@ const BANK_FIELDS: Array<[Field, string, string?]> = [
   ['bankName', 'Bank name'], ['accountType', 'Account name/type'], ['bankAddress', 'Bank address'], ['bankCity', 'City'], ['bankState', 'State'], ['bankZip', 'ZIP'], ['routingNumber', 'Routing number (9 digits)'], ['accountNumber', 'Account number'],
 ];
 
+function withoutBankInformation(draft: Draft): Draft {
+  return {
+    ...draft,
+    bankName: '', accountType: '', bankAddress: '', bankCity: '', bankState: '', bankZip: '', routingNumber: '', accountNumber: '',
+    authorized: false,
+  };
+}
+
 export function ACHAuthorizationForm({ profile }: { profile: EmployeeProfile }) {
-  const [draft, setDraft] = useState(() => loadDraft(profile));
+  const [draft, setDraft] = useState(() => createDraft(profile));
   const draftRef = useRef(draft);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    // A page restored by Back/Forward may keep the existing React state.
+    const resetRestoredForm = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      const next = withoutBankInformation(draftRef.current);
+      draftRef.current = next;
+      setDraft(next);
+      setError('');
+      setNotice('');
+    };
+    window.addEventListener('pageshow', resetRestoredForm);
+    return () => window.removeEventListener('pageshow', resetRestoredForm);
+  }, []);
 
   const update = <K extends keyof Draft>(key: K, value: Draft[K]) => {
     const next = { ...draftRef.current, [key]: value };
     draftRef.current = next;
     setDraft(next);
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); setNotice(''); }
-    catch { setNotice('This form could not be saved in browser storage.'); }
+    setNotice('');
     setError('');
   };
 
   const clearBankInformation = () => {
-    const next: Draft = {
-      ...draftRef.current,
-      bankName: '', accountType: '', bankAddress: '', bankCity: '', bankState: '', bankZip: '', routingNumber: '', accountNumber: '',
-      authorized: false,
-    };
+    const next = withoutBankInformation(draftRef.current);
     draftRef.current = next;
     setDraft(next);
     setError('');
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); setNotice('Bank information cleared.'); }
-    catch { setNotice('Bank information was cleared from the form but could not be saved in browser storage.'); }
+    setNotice('Bank information cleared.');
   };
 
   const printForm = () => {
@@ -85,12 +83,12 @@ export function ACHAuthorizationForm({ profile }: { profile: EmployeeProfile }) 
     window.requestAnimationFrame(() => window.print());
   };
 
-  const renderField = ([key, label, type = 'text']: [Field, string, string?]) => <label key={key} className="ach-field"><span>{label} <b aria-hidden="true">*</b></span><input type={type} value={draft[key]} onChange={event => update(key, event.target.value)} autoComplete={key === 'name' ? 'name' : key === 'email' ? 'email' : key === 'phone' ? 'tel' : undefined}/></label>;
+  const renderField = ([key, label, type = 'text']: [Field, string, string?], autoComplete?: string) => <label key={key} className="ach-field"><span>{label} <b aria-hidden="true">*</b></span><input type={type} value={draft[key]} onChange={event => update(key, event.target.value)} autoComplete={autoComplete ?? (key === 'name' ? 'name' : key === 'email' ? 'email' : key === 'phone' ? 'tel' : undefined)}/></label>;
 
   return <section className="deduction-form-area ach-form-area" aria-labelledby="ach-title">
     <div className="card deduction-form-card ach-form-card">
       <div className="deduction-document-heading"><p>WASHINGTON RESEARCH LIBRARY CONSORTIUM</p><h2 id="ach-title">ACH Authorization Form</h2><span>Bank account authorization</span></div>
-      <p className="ach-privacy-note">Bank details are saved in this browser only; they are not encrypted or synced.</p>
+      <p className="ach-privacy-note">The app does not save ACH drafts. Bank details are cleared when you leave or reload this form.</p>
       <p className="ach-required-note"><span aria-hidden="true">*</span> Required field</p>
       <section className="ach-section" aria-labelledby="ach-action-title">
         <div className="deduction-section-title"><span>01</span><h3 id="ach-action-title">Authorization type</h3></div>
@@ -98,11 +96,11 @@ export function ACHAuthorizationForm({ profile }: { profile: EmployeeProfile }) 
       </section>
       <section className="ach-section" aria-labelledby="ach-contact-title">
         <div className="deduction-section-title"><span>02</span><h3 id="ach-contact-title">Contact Information</h3></div>
-        <div className="ach-fields">{CONTACT_FIELDS.map(renderField)}</div>
+        <div className="ach-fields">{CONTACT_FIELDS.map(field => renderField(field))}</div>
       </section>
       <section className="ach-section" aria-labelledby="ach-bank-title">
         <div className="deduction-section-title"><span>03</span><h3 id="ach-bank-title">Bank information</h3><button type="button" className="btn secondary ach-clear-button" onClick={clearBankInformation}><Trash2 size={14}/>Clear bank info</button></div>
-        <div className="ach-fields">{BANK_FIELDS.map(renderField)}</div>
+        <div className="ach-fields">{BANK_FIELDS.map(field => renderField(field, 'off'))}</div>
       </section>
       <section className="ach-section" aria-labelledby="ach-signature-title">
         <div className="deduction-section-title"><span>04</span><h3 id="ach-signature-title">Authorization</h3></div>
@@ -113,7 +111,7 @@ export function ACHAuthorizationForm({ profile }: { profile: EmployeeProfile }) 
         </div>
       </section>
       {error && <p role="alert" className="error ach-error">{error}</p>}{notice && <p role="status" className="ach-error">{notice}</p>}
-      <div className="deduction-form-footer"><span>Form data is saved on this device.</span><button className="btn primary deduction-print-button" type="button" onClick={printForm}><Printer size={16}/>Print / Save as PDF</button></div>
+      <div className="deduction-form-footer"><span>Printed copies and saved PDFs contain your bank details.</span><button className="btn primary deduction-print-button" type="button" onClick={printForm}><Printer size={16}/>Print / Save as PDF</button></div>
     </div>
   </section>;
 }
