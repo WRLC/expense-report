@@ -222,9 +222,10 @@ describe('ACH authorization privacy', () => {
   const openAch = () => {
     fireEvent.click(screen.getByRole('button', { name: 'Forms' }));
     fireEvent.click(screen.getByRole('button', { name: /ACH Authorization/ }));
-    return within(screen.getByRole('region', { name: 'Bank information' }));
+    const editor = within(screen.getByRole('region', { name: 'ACH Authorization Form' }));
+    return within(editor.getByRole('region', { name: 'Bank information' }));
   };
-  const bankValues = ['Sample Bank', 'Checking', '101 Example St', 'Test City', 'MD', '20000', '123456789', '999000123'];
+  const bankValues = ['Sample Bank', 'Checking', '101 Example St', 'Test City', 'MD', '20000', '012345678', '000999000123'];
 
   it('removes the old ACH draft at app startup and if an old tab writes it again', () => {
     const oldDraft = JSON.stringify({ bankName: 'Old bank', accountNumber: '12345', authorized: true });
@@ -244,6 +245,12 @@ describe('ACH authorization privacy', () => {
   it('keeps entered details in memory for printing, but not after leaving the form', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => {
       expect(screen.getByLabelText(/Account number/)).toHaveValue(bankValues[7]);
+      const printable = document.querySelector('.ach-print-document')!;
+      expect(printable.querySelector('input, select, textarea, button')).toBeNull();
+      for (const text of ['Change', '25 Sample Rd', 'Test Town, VA 20123', 'employee@example.org', 'Test City, MD 20000', bankValues[6], bankValues[7], 'Employee Example', 'November 30, 2026', 'I confirm the ACH authorization requested above.']) {
+        expect(printable).toHaveTextContent(text);
+      }
+      expect(printable).not.toHaveTextContent('Draft: incomplete or unconfirmed');
     });
     const write = vi.spyOn(Storage.prototype, 'setItem');
     render(<App />);
@@ -252,11 +259,14 @@ describe('ACH authorization privacy', () => {
       expect(field).toHaveAttribute('autocomplete', 'off');
       fireEvent.change(field, { target: { value: bankValues[i] } });
     });
-    const contact = within(screen.getByRole('region', { name: 'Contact Information' }));
+    const editor = within(screen.getByRole('region', { name: 'ACH Authorization Form' }));
+    const contact = within(editor.getByRole('region', { name: 'Contact Information' }));
     ['Employee Example', '25 Sample Rd', 'Test Town', 'VA', '20123', '555-0100', 'employee@example.org'].forEach((value, i) => {
       fireEvent.change(contact.getAllByRole('textbox')[i], { target: { value } });
     });
     fireEvent.change(screen.getByLabelText(/Authorized signer name/), { target: { value: 'Employee Example' } });
+    fireEvent.change(screen.getByLabelText(/^Date/), { target: { value: '2026-11-30' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Change' }));
     fireEvent.click(screen.getByRole('checkbox', { name: /confirm the ACH/ }));
     fireEvent.click(screen.getByRole('button', { name: /Print \/ Save as PDF/ }));
     await waitFor(() => expect(print).toHaveBeenCalledOnce());
@@ -283,5 +293,9 @@ describe('ACH authorization privacy', () => {
     fireEvent(window, new PageTransitionEvent('pageshow', { persisted: true }));
     expect(account).toHaveValue('');
     expect(authorization).not.toBeChecked();
+    const printable = document.querySelector('.ach-print-document')!;
+    expect(printable).not.toHaveTextContent('999001234');
+    expect(printable).toHaveTextContent('Draft: incomplete or unconfirmed');
+    expect(printable).toHaveTextContent('Authorization not confirmed.');
   });
 });
