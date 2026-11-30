@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowDownWideNarrow, Download, FileDown, FileText, House, Mail, Plus, RotateCcw, Settings as SettingsIcon, Share2, Trash2, X, Send } from 'lucide-react';
 import { DRAFT_KEY } from './config/appConfig';
 import type { Advance, Expense, Receipt, Report, TripStore } from './types/expenseReport';
@@ -10,7 +10,7 @@ import { reportFilename } from './lib/filenames';
 import { loadProfile, saveProfile, type EmployeeProfile } from './lib/profile';
 import { loadTheme, saveTheme, type AppTheme } from './lib/theme';
 import { makeReportId } from './lib/reportId';
-import { getApplyAppUpdate, hasAppUpdateAvailable } from './lib/pwaUpdate';
+import { getApplyAppUpdate, hasAppUpdateAvailable, subscribeToAppUpdate } from './lib/pwaUpdate';
 import { FinancialSummary } from './components/FinancialSummary';
 import { PrivacyNotice } from './components/PrivacyNotice';
 import { ExpenseRow } from './components/ExpenseRow';
@@ -60,7 +60,7 @@ export default function App() {
   const [preview, setPreview] = useState<Receipt | null>(null);
   const [previewUrl, setPreviewUrl] = useState('');
   const [showOtherOptions, setShowOtherOptions] = useState(false);
-  const [appUpdateAvailable, setAppUpdateAvailable] = useState(false);
+  const appUpdateAvailable = useSyncExternalStore(subscribeToAppUpdate, hasAppUpdateAvailable);
   const [appUpdating, setAppUpdating] = useState(false);
   const importInput = useRef<HTMLInputElement>(null);
   const currentTrip = store.trips.find(trip => trip.id === store.activeTripId) ?? store.trips[0];
@@ -88,13 +88,6 @@ export default function App() {
     const onPopState = () => setPage(pageFromHash());
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, []);
-
-  useEffect(() => {
-    const onUpdateAvailable = () => setAppUpdateAvailable(true);
-    window.addEventListener('wrlc-app-update-available', onUpdateAvailable);
-    if (hasAppUpdateAvailable()) setAppUpdateAvailable(true);
-    return () => window.removeEventListener('wrlc-app-update-available', onUpdateAvailable);
   }, []);
 
   useEffect(() => {
@@ -432,7 +425,7 @@ export default function App() {
       <details className="card accordion"><summary className="accordion-summary"><span className="step">03</span><h2>Advances from WRLC</h2></summary><div className="accordion-content"><label className="prior-field">Balance from last report <div className="currency-field"><span>$</span><input inputMode="decimal" placeholder="0.00" value={report.priorBalance} onChange={event=>setReportField('priorBalance',event.target.value)} aria-invalid={!!errors.priorBalance}/></div>{errors.priorBalance&&<small role="alert" className="error">{errors.priorBalance}</small>}</label><div className="advance-label"><span>Description</span><span>Amount</span><span></span></div>{report.advances.map((advance,index)=><div className="advance-row" key={advance.id}><input aria-label={`Advance ${index+1} description`} placeholder="Cash, tickets, or other advance" value={advance.description} onChange={event=>updateAdvance(advance.id,'description',event.target.value)}/><div><div className="currency-field"><span>$</span><input aria-label={`Advance ${index+1} amount`} inputMode="decimal" placeholder="0.00" value={advance.amount} onChange={event=>updateAdvance(advance.id,'amount',event.target.value)} aria-invalid={!!errors[`advance-${advance.id}`]}/></div>{errors[`advance-${advance.id}`]&&<small role="alert" className="error">{errors[`advance-${advance.id}`]}</small>}</div><button className="icon-btn danger" aria-label="Remove advance" onClick={()=>setReportField('advances',report.advances.filter(row=>row.id!==advance.id))}><Trash2/></button></div>)}<button className="btn secondary" onClick={()=>setReportField('advances',[...report.advances,newAdvance()])}><Plus/>Add advance</button></div></details>
       <section className="card"><div className="section-head"><div><span className="step">04</span><h2>Certification</h2></div></div><p className="cert-statement">“I hereby certify that the above expenditures represent legitimate business expenses incurred by me.”</p><label className="checkline"><input type="checkbox" checked={report.certified} onChange={event=>{setReportField('certified',event.target.checked);setReportField('certificationDate',new Date().toLocaleDateString('en-CA'))}}/>I certify that the information entered in this expense report is complete and accurate.</label>{errors.certified&&<small role="alert" className="error">{errors.certified}</small>}<p className="signature-line">Typed name: <strong>{report.employee||'—'}</strong><span>Certification date: {report.certified?report.certificationDate:'—'}</span></p><div className="notes"><strong>Notes</strong><ol><li>List expenses chronologically.</li><li>Attach receipts in the order listed.</li><li>Balance will be carried forward only if advances exceed expenses.</li></ol></div></section>
     </div>
-    <div className="side-column"><FinancialSummary expenses={totals.allExpenses} advances={totals.totalAdvances} balance={totals.balanceDue}/><section className="card submit-card"><p className="eyebrow">READY TO SUBMIT?</p><h2>Submit this report</h2><label className="checkline"><input type="checkbox" checked={includeReceipts} onChange={event=>setIncludeReceipts(event.target.checked)}/>Include receipts in PDF</label>{!includeReceipts&&<p className="hint">Remember to attach original receipt files separately.</p>}<button type="button" className="btn primary full submit-button" onClick={prepareGmailDraft}><Send size={17}/>Submit report</button><button type="button" className="btn secondary full other-options-button" onClick={()=>setShowOtherOptions(true)}>Other Options</button><p className="hint action-hint">Opens an email to shields@wrlc.org with a copy to you. Attach the downloaded PDF and send.</p><div className="approval-mini"><FileText/><span>Report PDF includes receipts when selected.</span></div></section></div></div>
+    <div className="side-column"><FinancialSummary expenses={totals.allExpenses} advances={totals.totalAdvances} balance={totals.balanceDue}/><section className="card submit-card"><p className="eyebrow">READY TO SUBMIT?</p><h2>Submit this report</h2><label className="checkline"><input type="checkbox" checked={includeReceipts} onChange={event=>setIncludeReceipts(event.target.checked)}/>Include receipts in PDF</label>{!includeReceipts&&<p className="hint">Remember to attach original receipt files separately.</p>}<button type="button" className="btn primary full submit-button" onClick={prepareGmailDraft}><Send size={17}/>Submit report</button><button type="button" className="btn secondary full other-options-button" onClick={()=>setShowOtherOptions(true)}>Other Options</button>{pdfDownload&&<a className="btn secondary full pdf-download-link" href={pdfDownload.url} download={pdfDownload.filename}><Download/>Download PDF now</a>}<p className="hint action-hint">Opens an email to shields@wrlc.org with a copy to you. Attach the downloaded PDF and send.</p><div className="approval-mini"><FileText/><span>Report PDF includes receipts when selected.</span></div></section></div></div>
     {showOtherOptions&&<div className="modal-backdrop" role="presentation" onClick={()=>setShowOtherOptions(false)}><section className="options-modal card" role="dialog" aria-modal="true" aria-labelledby="other-options-title" onClick={event=>event.stopPropagation()}><div className="options-modal-head"><div><p className="eyebrow">REPORT SHARING</p><h2 id="other-options-title">Other Options</h2></div><button className="icon-btn" aria-label="Close other options" onClick={()=>setShowOtherOptions(false)}><X/></button></div><p className="hint">Choose another way to prepare or share this report.</p><div className="options-modal-actions"><button className="btn secondary" onClick={()=>{setShowOtherOptions(false);void downloadPdf();}}><Download/>Download PDF</button><button className="btn secondary" onClick={()=>{setShowOtherOptions(false);void sharePdf();}}><Share2/>Share PDF</button><button className="btn secondary" onClick={()=>{setShowOtherOptions(false);void prepareGmailDraft();}}><Mail/>Email submission</button></div></section></div>}
     {preview&&previewUrl&&<div className="modal-backdrop" role="presentation" onClick={closePreview}><div className="preview-modal" role="dialog" aria-modal="true" aria-label={`Receipt preview: ${preview.file.name}`} onClick={event=>event.stopPropagation()}><div className="preview-head"><strong>{preview.file.name}</strong><button className="icon-btn" aria-label="Close preview" onClick={closePreview}><X/></button></div><img src={previewUrl} alt={`Receipt ${preview.file.name}`}/></div></div>}
     <footer className="bottom-actions"><span>{store.trips.length} report{store.trips.length===1?'':'s'} autosaved to this browser.</span>{pendingDelete&&<p role="status" className="status">Expense removed. <button className="link-button" onClick={undoDelete}>Undo</button></p>}</footer>
