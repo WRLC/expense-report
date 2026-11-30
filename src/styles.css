@@ -341,3 +341,13 @@
     font-size: 9pt;
   }
 }
+.submit-card .submit-button { min-height: 48px; margin: 8px 0 9px; font-size: 15px; font-weight: 750; box-shadow: 0 4px 10px #263fa833; }
+.submit-card .submit-button svg { width: 19px; height: 19px; }
+.other-options-button { min-height: 40px; }
+.options-modal { width: min(460px, calc(100vw - 32px)); padding: 22px; }
+.options-modal-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+.options-modal-head h2 { margin:0; font-size:20px; }
+.options-modal-actions { display:grid; gap:9px; margin-top:17px; }
+.options-modal-actions .btn { justify-content:flex-start; min-height:42px; }
+.app-update-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.app-update-actions>span,.app-update-status { color:#667785; font-size:12px; }

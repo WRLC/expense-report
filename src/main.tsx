@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App';
 import './styles.css';
+import { notifyAppUpdateAvailable, setApplyAppUpdate } from './lib/pwaUpdate';
 
 // A deployment can replace lazy-loaded chunks while an installed PWA still has
 // an older page open. Refresh once when Vite reports that stale chunk failure.
@@ -20,5 +21,11 @@ window.addEventListener('vite:preloadError', (event) => {
   });
 });
 
-registerSW({ immediate: true });
+const applyAppUpdate = registerSW({
+  immediate: true,
+  onNeedRefresh() {
+    notifyAppUpdateAvailable();
+  },
+});
+setApplyAppUpdate(applyAppUpdate);
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);
