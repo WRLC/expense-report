@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import App from './App';
 
 beforeEach(() => { localStorage.clear(); window.history.replaceState({}, '', window.location.pathname); });
@@ -214,5 +214,74 @@ describe('expense report form', () => {
     const fallbackDownload = screen.getByRole('link', { name: 'Download PDF now' });
     expect(fallbackDownload).toHaveAttribute('href', 'blob:test');
     expect(fallbackDownload).toHaveAttribute('download', 'Taylor-Staff-Report-Expense-Report.pdf');
+  });
+});
+
+describe('ACH authorization privacy', () => {
+  const legacyKey = 'wrlc-expense-report:ach-authorization:v1';
+  const openAch = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Forms' }));
+    fireEvent.click(screen.getByRole('button', { name: /ACH Authorization/ }));
+    return within(screen.getByRole('region', { name: 'Bank information' }));
+  };
+  const bankValues = ['Sample Bank', 'Checking', '101 Example St', 'Test City', 'MD', '20000', '123456789', '999000123'];
+
+  it('removes the old ACH draft at app startup and if an old tab writes it again', () => {
+    const oldDraft = JSON.stringify({ bankName: 'Old bank', accountNumber: '12345', authorized: true });
+    localStorage.setItem(legacyKey, oldDraft);
+    localStorage.setItem('unrelated-draft', 'keep');
+    render(<App />);
+    expect(localStorage.getItem(legacyKey)).toBeNull();
+    expect(localStorage.getItem('unrelated-draft')).toBe('keep');
+    localStorage.setItem(legacyKey, oldDraft);
+    fireEvent(window, new StorageEvent('storage', { key: legacyKey, newValue: oldDraft, storageArea: localStorage }));
+    expect(localStorage.getItem(legacyKey)).toBeNull();
+    const bank = openAch();
+    for (const field of bank.getAllByRole('textbox')) expect(field).toHaveValue('');
+    expect(screen.getByRole('checkbox', { name: /confirm the ACH/ })).not.toBeChecked();
+  });
+
+  it('keeps entered details in memory for printing, but not after leaving the form', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {
+      expect(screen.getByLabelText(/Account number/)).toHaveValue(bankValues[7]);
+    });
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    render(<App />);
+    const bank = openAch();
+    bank.getAllByRole('textbox').forEach((field, i) => {
+      expect(field).toHaveAttribute('autocomplete', 'off');
+      fireEvent.change(field, { target: { value: bankValues[i] } });
+    });
+    const contact = within(screen.getByRole('region', { name: 'Contact Information' }));
+    ['Employee Example', '25 Sample Rd', 'Test Town', 'VA', '20123', '555-0100', 'employee@example.org'].forEach((value, i) => {
+      fireEvent.change(contact.getAllByRole('textbox')[i], { target: { value } });
+    });
+    fireEvent.change(screen.getByLabelText(/Authorized signer name/), { target: { value: 'Employee Example' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /confirm the ACH/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Print \/ Save as PDF/ }));
+    await waitFor(() => expect(print).toHaveBeenCalledOnce());
+    expect(localStorage.getItem(legacyKey)).toBeNull();
+    expect(write.mock.calls.some(([, serialized]) => bankValues.some(value => serialized.includes(value)))).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: /Payroll Deductions/ }));
+    const reopened = openAch();
+    for (const field of reopened.getAllByRole('textbox')) expect(field).toHaveValue('');
+    expect(screen.getByRole('checkbox', { name: /confirm the ACH/ })).not.toBeChecked();
+  });
+
+  it('clears bank information manually and on a Back/Forward cache restore', () => {
+    render(<App />);
+    const bank = openAch();
+    const account = bank.getByLabelText(/Account number/);
+    const authorization = screen.getByRole('checkbox', { name: /confirm the ACH/ });
+    fireEvent.change(account, { target: { value: '999000123' } });
+    fireEvent.click(authorization);
+    fireEvent.click(bank.getByRole('button', { name: /Clear bank info/ }));
+    expect(account).toHaveValue('');
+    expect(authorization).not.toBeChecked();
+    fireEvent.change(account, { target: { value: '999001234' } });
+    fireEvent.click(authorization);
+    fireEvent(window, new PageTransitionEvent('pageshow', { persisted: true }));
+    expect(account).toHaveValue('');
+    expect(authorization).not.toBeChecked();
   });
 });

@@ -79,7 +79,7 @@ export function DeductionForms({ profile }: { profile: EmployeeProfile }) {
   };
 
   return <div className="deduction-page">
-    <div className="page-title deduction-page-title"><div><p className="eyebrow">STAFF TOOLS · FORMS</p><h1>Forms</h1><p className="lede">Choose a form and complete it online. Each form is saved separately on this device.</p></div></div>
+    <div className="page-title deduction-page-title"><div><p className="eyebrow">STAFF TOOLS · FORMS</p><h1>Forms</h1><p className="lede">Choose a form and complete it online. Payroll and retirement drafts are saved on this device. ACH drafts are not saved.</p></div></div>
     {notice && <div aria-live="polite" role="status" className="notice notice-visible deduction-notice">{notice}</div>}
     <div className="deduction-layout">
       <aside className="deduction-navigation card" aria-label="Available forms">

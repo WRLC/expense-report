@@ -65,6 +65,22 @@ export default function App() {
   const totals = useMemo(() => getTotals(report.expenses, report.priorBalance, report.advances), [report]);
 
   useEffect(() => {
+    const legacyKey = 'wrlc-expense-report:ach-authorization:v1';
+    const removeLegacyDraft = () => {
+      try { window.localStorage.removeItem(legacyKey); }
+      catch { /* Storage can be disabled; keep the app usable. */ }
+    };
+    // Clear only the obsolete ACH draft, even if the user never opens Forms.
+    removeLegacyDraft();
+    const onStorage = (event: StorageEvent) => {
+      // An old tab can still write the obsolete draft until it is refreshed.
+      if (event.key === legacyKey && event.newValue !== null) removeLegacyDraft();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  useEffect(() => {
     const onPopState = () => setPage(pageFromHash());
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
