@@ -160,6 +160,7 @@
 .retirement-confirm { align-items: flex-start; }
 .retirement-error { margin: 8px 0 0; }
 .ach-form-card { max-width: 920px; }
+.ach-print-document { display: none; }
 .ach-privacy-note { margin: 8px 0 0; color: #738292; font-size: 10px; text-align: center; }
 .ach-required-note { margin: 12px 0 4px; color: #708090; font-size: 10px; text-align: right; text-transform: uppercase; font-weight: 750; letter-spacing: .06em; }
 .ach-required-note span { color: #b53832; }
@@ -296,23 +297,47 @@
   .retirement-manual-hint { margin: 2px 0 4px !important; }
   .retirement-error { display: none !important; }
   .retirement-form-card input { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  .ach-form-card { break-inside: avoid; background: #fff !important; }
-  .ach-clear-button { display: none !important; }
-  .ach-privacy-note { display: none !important; }
-  .ach-required-note { margin: 6px 0 3px; font-size: 7pt; }
-  .ach-section { break-inside: avoid; padding: 8px 0; }
-  .ach-section .deduction-section-title { gap: 6px; margin-bottom: 5px; }
-  .ach-section .deduction-section-title>span { width: 19px; height: 18px; font-size: 7.5px; }
-  .ach-section .deduction-section-title h3 { font-size: 10pt; }
-  .ach-actions { gap: 18px; }
-  .ach-actions legend,.ach-actions label { color: #303c48 !important; font-size: 8pt; }
-  .ach-actions input { width: 12px; height: 12px; }
-  .ach-fields { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px 10px; }
-  .ach-field { gap: 3px; color: #485765 !important; font-size: 8pt; }
-  .ach-field b { color: #b53832 !important; }
-  .ach-field input { height: 25px !important; padding: 3px 5px; font-size: 8pt !important; }
-  .ach-signer-fields { grid-template-columns: minmax(0,1fr) 145px; }
-  .ach-confirm { margin: 0 0 7px; color: #303c48 !important; font-size: 8pt; }
-  .ach-confirm input { width: 12px; height: 12px; }
-  .ach-error { display: none !important; }
+  @page ach { size: letter portrait; margin: .65in .75in; }
+  :root:has(.ach-print-document),:root:has(.ach-print-document) body {
+    background: #fff !important;
+    color-scheme: light;
+  }
+  .ach-form-card { display: none !important; }
+  .ach-print-document {
+    page: ach;
+    display: block;
+    color: #19212b;
+    font: 11.5pt/1.4 system-ui, sans-serif;
+  }
+  .ach-print-document h2,.ach-print-document h3,.ach-print-document p,.ach-print-document dl,.ach-print-document dd { margin: 0; }
+  .ach-print-document h3,.ach-print-heading { break-after: avoid; }
+  .ach-print-heading { padding-bottom: 14pt; border-bottom: 2pt solid #18324f; }
+  .ach-print-heading p { margin-bottom: 4pt; color: #334b65; font-size: 9pt; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
+  .ach-print-heading h2 { color: #18324f; font-size: 25pt; font-weight: 750; line-height: 1.15; }
+  .ach-print-document .ach-print-incomplete { margin-top: 12pt; font-size: 10pt; font-weight: 700; }
+  .ach-print-document .ach-print-request { margin-top: 14pt; }
+  .ach-print-request dd { font-weight: 700; }
+  .ach-print-document section { margin-top: 17pt; break-inside: avoid; }
+  .ach-print-document h3 {
+    margin-bottom: 10pt;
+    padding-bottom: 4pt;
+    border-bottom: .75pt solid #aeb8c4;
+    color: #18324f;
+    font-size: 13pt;
+    font-weight: 750;
+  }
+  .ach-print-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10pt 22pt; }
+  .ach-print-grid > div { min-width: 0; break-inside: avoid; }
+  .ach-print-full { grid-column: 1 / -1; }
+  .ach-print-document dt { color: #49596b; font-size: 9pt; font-weight: 650; }
+  .ach-print-document dd { margin-top: 2pt; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .ach-print-number dd { font-weight: 650; font-variant-numeric: tabular-nums; }
+  .ach-print-document .ach-print-confirmation { margin-bottom: 10pt; }
+  .ach-print-document footer {
+    margin-top: 19pt;
+    padding-top: 7pt;
+    border-top: .75pt solid #aeb8c4;
+    color: #49596b;
+    font-size: 9pt;
+  }
 }

@@ -26,6 +26,78 @@ const BANK_FIELDS: Array<[Field, string, string?]> = [
   ['bankName', 'Bank name'], ['accountType', 'Account name/type'], ['bankAddress', 'Bank address'], ['bankCity', 'City'], ['bankState', 'State'], ['bankZip', 'ZIP'], ['routingNumber', 'Routing number (9 digits)'], ['accountNumber', 'Account number'],
 ];
 
+function validate(draft: Draft): string {
+  const missing = [...CONTACT_FIELDS, ...BANK_FIELDS].find(([key]) => !draft[key].trim());
+  if (missing) return `Enter the required ${missing[1].toLowerCase()}.`;
+  if (!/^\d{9}$/.test(draft.routingNumber)) return 'Enter a 9-digit bank routing number.';
+  if (!/^\S+@\S+\.\S+$/.test(draft.email)) return 'Enter a valid email address.';
+  if (!draft.signerName.trim() || !formatPrintDate(draft.signatureDate) || !draft.authorized) {
+    return 'Enter the authorized signer name and date, then confirm the authorization.';
+  }
+  return '';
+}
+
+const printDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' });
+
+function formatPrintDate(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : printDate.format(date);
+}
+
+function PrintValue({ label, value, className }: { label: string; value: string; className?: string }) {
+  return <div className={className}>
+    <dt>{label}</dt>
+    <dd>{value.trim() || 'Not entered'}</dd>
+  </div>;
+}
+
+function printAddress(street: string, city: string, state: string, zip: string) {
+  const stateZip = [state.trim(), zip.trim()].filter(Boolean).join(' ');
+  const locality = [city.trim(), stateZip].filter(Boolean).join(', ');
+  return [street.trim(), locality].filter(Boolean).join('\n');
+}
+
+function ACHPrintDocument({ draft }: { draft: Draft }) {
+  return <article className="ach-print-document" aria-labelledby="ach-print-title">
+    <header className="ach-print-heading">
+      <p>Washington Research Library Consortium</p>
+      <h2 id="ach-print-title">ACH Authorization Form</h2>
+    </header>
+    {validate(draft) && <p className="ach-print-incomplete">Draft: incomplete or unconfirmed</p>}
+    <dl className="ach-print-request">
+      <PrintValue label="Authorization type" value={draft.action}/>
+    </dl>
+    <section aria-labelledby="ach-print-contact">
+      <h3 id="ach-print-contact">Contact information</h3>
+      <dl className="ach-print-grid">
+        <PrintValue label="Name" value={draft.name}/>
+        <PrintValue label="Phone" value={draft.phone}/>
+        <PrintValue label="Address" value={printAddress(draft.address, draft.city, draft.state, draft.zip)}/>
+        <PrintValue label="Email" value={draft.email}/>
+      </dl>
+    </section>
+    <section aria-labelledby="ach-print-bank">
+      <h3 id="ach-print-bank">Bank information</h3>
+      <dl className="ach-print-grid">
+        <PrintValue label="Bank name" value={draft.bankName}/>
+        <PrintValue label="Account name/type" value={draft.accountType}/>
+        <PrintValue label="Bank address" value={printAddress(draft.bankAddress, draft.bankCity, draft.bankState, draft.bankZip)} className="ach-print-full"/>
+        <PrintValue label="Routing number" value={draft.routingNumber} className="ach-print-number"/>
+        <PrintValue label="Account number" value={draft.accountNumber} className="ach-print-number"/>
+      </dl>
+    </section>
+    <section aria-labelledby="ach-print-authorization">
+      <h3 id="ach-print-authorization">Authorization</h3>
+      <p className="ach-print-confirmation">{draft.authorized ? 'I confirm the ACH authorization requested above.' : 'Authorization not confirmed.'}</p>
+      <dl className="ach-print-grid">
+        <PrintValue label="Authorized signer name" value={draft.signerName}/>
+        <PrintValue label="Date" value={formatPrintDate(draft.signatureDate)}/>
+      </dl>
+    </section>
+    <footer>Confidential · Contains banking information</footer>
+  </article>;
+}
+
 function withoutBankInformation(draft: Draft): Draft {
   return {
     ...draft,
@@ -71,22 +143,16 @@ export function ACHAuthorizationForm({ profile }: { profile: EmployeeProfile }) 
   };
 
   const printForm = () => {
-    const missing = [...CONTACT_FIELDS, ...BANK_FIELDS].find(([key]) => !draftRef.current[key].trim());
-    if (missing) { setError(`Enter the required ${missing[1].toLowerCase()}.`); return; }
-    if (!/^\d{9}$/.test(draftRef.current.routingNumber)) { setError('Enter a 9-digit bank routing number.'); return; }
-    if (!/^\S+@\S+\.\S+$/.test(draftRef.current.email)) { setError('Enter a valid email address.'); return; }
-    if (!draftRef.current.signerName.trim() || !draftRef.current.signatureDate || !draftRef.current.authorized) {
-      setError('Enter the authorized signer name and date, then confirm the authorization.');
-      return;
-    }
-    setError('');
+    const validationError = validate(draftRef.current);
+    setError(validationError);
+    if (validationError) return;
     window.requestAnimationFrame(() => window.print());
   };
 
   const renderField = ([key, label, type = 'text']: [Field, string, string?], autoComplete?: string) => <label key={key} className="ach-field"><span>{label} <b aria-hidden="true">*</b></span><input type={type} value={draft[key]} onChange={event => update(key, event.target.value)} autoComplete={autoComplete ?? (key === 'name' ? 'name' : key === 'email' ? 'email' : key === 'phone' ? 'tel' : undefined)}/></label>;
 
-  return <section className="deduction-form-area ach-form-area" aria-labelledby="ach-title">
-    <div className="card deduction-form-card ach-form-card">
+  return <div className="deduction-form-area ach-form-area">
+    <section className="card deduction-form-card ach-form-card" aria-labelledby="ach-title">
       <div className="deduction-document-heading"><p>WASHINGTON RESEARCH LIBRARY CONSORTIUM</p><h2 id="ach-title">ACH Authorization Form</h2><span>Bank account authorization</span></div>
       <p className="ach-privacy-note">The app does not save ACH drafts. Bank details are cleared when you leave or reload this form.</p>
       <p className="ach-required-note"><span aria-hidden="true">*</span> Required field</p>
@@ -112,6 +178,7 @@ export function ACHAuthorizationForm({ profile }: { profile: EmployeeProfile }) 
       </section>
       {error && <p role="alert" className="error ach-error">{error}</p>}{notice && <p role="status" className="ach-error">{notice}</p>}
       <div className="deduction-form-footer"><span>Printed copies and saved PDFs contain your bank details.</span><button className="btn primary deduction-print-button" type="button" onClick={printForm}><Printer size={16}/>Print / Save as PDF</button></div>
-    </div>
-  </section>;
+    </section>
+    <ACHPrintDocument draft={draft}/>
+  </div>;
 }
